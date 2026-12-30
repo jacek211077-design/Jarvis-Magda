@@ -3,6 +3,7 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const { createMagdaUpdater } = require('./electron-updater.cjs');
+const { handleWebApiRequest } = require('./electron-web.cjs');
 
 let magdaUpdater = null;
 const SHELL_VERSION = (() => {
@@ -603,6 +604,11 @@ async function handleApiRequest(req, res, pathname, serverPort) {
       });
       return;
     }
+  }
+
+  if (pathname.startsWith('/api/web/')) {
+    const handled = await handleWebApiRequest({ req, res, pathname, readJsonBody, sendJson });
+    if (handled) return;
   }
 
   sendJson(res, 404, { error: 'not_found', message: 'Nie znaleziono endpointu API.' });

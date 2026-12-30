@@ -25,6 +25,7 @@
     "!*.env",
     "electron-main.cjs",
     "electron-updater.cjs",
+    "electron-web.cjs",
     "index.js",
     "package.json"
   ],

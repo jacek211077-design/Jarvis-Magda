@@ -69,6 +69,7 @@ export const INITIAL_AGENT_RULES: AgentRuleSection[] = [
       'Audio: `https://gen.pollinations.ai/audio/<zakodowany_prompt_po_angielsku>?voice=nova` z tym samym nagłówkiem `Authorization` (zapisz jako `.mp3`).',
       'Wygenerowany podgląd lub zrzut ekranu zapisuj z unikalną nazwą w bieżącym katalogu roboczym w podfolderze `.codex_preview/preview_<timestamp>.png` (dodaj `.codex_preview/` do `.gitignore`, jeśli w projekcie jest Git; bez otwartego folderu użyj `C:\\Users\\jacek\\.codex\\preview_<timestamp>.png`).',
       'Zawsze pokaż zapisany obraz w oknie czatu do akceptacji, a przy każdym zapisie automatycznie usuwaj z folderu podglądu pliki `preview_*.png` starsze niż 30 minut.',
+      'Uwaga: generator Pollinations.ai jest opcjonalny i wymaga dostępu do internetu oraz zmiennej `POLLINATIONS_API_KEY` — jeśli są niedostępne, jasno poinformuj o tym użytkownika zamiast przerywać pracę.',
     ],
   },
 ];

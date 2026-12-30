@@ -40,7 +40,7 @@ jobs:
           SHORT_SHA=$(echo "${GITHUB_SHA}" | cut -c1-7)
           TAG="ui-v${VERSION}-${SHORT_SHA}"
           cd dist
-          zip -r -q ../magda-web-dist.zip .
+          zip -r -q ../magda-web-dist.zip . -x "*.bat" "*.ps1" "*Paste_*"
           cd ..
           SHA256=$(sha256sum magda-web-dist.zip | awk '{print $1}')
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")

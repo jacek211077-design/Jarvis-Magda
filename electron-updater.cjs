@@ -39,6 +39,11 @@ const ALLOWED_STATIC_EXTENSIONS = new Set([
   '.wasm',
   '.map',
   '.txt',
+  '.md',
+  '.sql',
+  '.toml',
+  '.xml',
+  '.csv',
 ]);
 
 const FORBIDDEN_BASENAMES = new Set(['.env', '.env.local', '.env.production', '.env.development']);
@@ -243,6 +248,18 @@ function extractSafeZip(zipBuffer, targetDir) {
   for (const entry of entries) {
     const relPath = allStartWithDist ? entry.rawName.slice(5) : entry.rawName;
     if (!isAllowedWebRelativePath(relPath)) {
+      const normalizedRel = path.posix.normalize(String(relPath || '').replace(/\\/g, '/'));
+      const lowerBase = path.posix.basename(normalizedRel).toLowerCase();
+      const isSafeSkip =
+        !normalizedRel.startsWith('../') &&
+        normalizedRel !== '..' &&
+        !normalizedRel.startsWith('/') &&
+        !FORBIDDEN_BASENAMES.has(lowerBase) &&
+        !lowerBase.startsWith('.env.') &&
+        normalizedRel.startsWith('assets/aistudio/');
+      if (isSafeSkip) {
+        continue;
+      }
       throw new Error(`Zablokowano niedozwolony plik w paczce aktualizacji: ${path.basename(relPath)}`);
     }
 
