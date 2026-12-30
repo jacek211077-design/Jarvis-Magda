@@ -1,0 +1,41 @@
+{
+  "appId": "com.magda.desktop",
+  "productName": "MAGDA",
+  "electronVersion": "33.2.1",
+  "directories": {
+    "output": "instalator-windows"
+  },
+  "extraMetadata": {
+    "name": "magda",
+    "productName": "MAGDA",
+    "author": "Jacek",
+    "description": "MAGDA — Lokalna Asystentka AI dla Windows 11",
+    "version": "1.0.0",
+    "main": "electron-main.cjs"
+  },
+  "files": [
+    "dist/**/*",
+    "!dist/win-unpacked/**/*",
+    "!dist/*.exe",
+    "!dist/*.blockmap",
+    "!dist/*.yaml",
+    "!instalator-windows/**/*",
+    "!.env",
+    "!.env.*",
+    "!*.env",
+    "electron-main.cjs",
+    "electron-updater.cjs",
+    "index.js",
+    "package.json"
+  ],
+  "win": {
+    "target": "nsis"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "MAGDA"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ITACHI — Lokalny System Inteligencji",
+  "description": "Polski panel bezpieczeństwa, profilowania podzespołów komputera oraz integracji z lokalnym agentem AI (Ollama, LM Studio, llama.cpp).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

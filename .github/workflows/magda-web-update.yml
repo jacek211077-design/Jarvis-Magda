@@ -1,0 +1,70 @@
+name: Build MAGDA Web Update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-web-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build frontend bundle
+        run: npm run build
+
+      - name: Package magda-web-dist.zip and update-manifest.json
+        id: pkg
+        run: |
+          VERSION=$(node -p "require('./package.json').version || '1.0.0'")
+          SHORT_SHA=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          TAG="ui-v${VERSION}-${SHORT_SHA}"
+          cd dist
+          zip -r -q ../magda-web-dist.zip .
+          cd ..
+          SHA256=$(sha256sum magda-web-dist.zip | awk '{print $1}')
+          PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          NOTES=$(git log -1 --pretty=%s | node -e "const s=require('fs').readFileSync(0,'utf8').trim(); console.log(JSON.stringify(s));")
+          cat > update-manifest.json <<EOF
+          {
+            "version": "${VERSION}",
+            "commit": "${SHORT_SHA}",
+            "minShellVersion": "1.0.0",
+            "sha256": "${SHA256}",
+            "publishedAt": "${PUBLISHED_AT}",
+            "notes": ${NOTES}
+          }
+          EOF
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "commit=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: "MAGDA UI v${{ steps.pkg.outputs.version }} (${{ steps.pkg.outputs.commit }})"
+          make_latest: "true"
+          files: |
+            magda-web-dist.zip
+            update-manifest.json
