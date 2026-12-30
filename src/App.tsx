@@ -785,6 +785,23 @@ export default function App() {
     playSoundCue('task', soundEnabled && !routine.quietMode && !emergencyStopped, masterVolume);
   };
 
+  const handleAddMemoryFromAgent = (entry: {
+    title: string;
+    content: string;
+    category: MemoryRecord['category'];
+  }) => {
+    const newMem: MemoryRecord = {
+      id: `mem-ai-${Date.now()}`,
+      category: entry.category,
+      title: entry.title,
+      content: entry.content,
+      confirmed: true,
+      updatedAt: new Date().toISOString().slice(0, 10),
+    };
+    setMemories((prev) => [newMem, ...prev]);
+    playSoundCue('done', soundEnabled && !routine.quietMode && !emergencyStopped, masterVolume);
+  };
+
   const handleExportBackup = () => {
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -1015,6 +1032,7 @@ export default function App() {
               onAddMessage={(msg) => setMessages((prev) => [...prev, msg])}
               onClearMessages={() => setMessages([])}
               onCreateTaskFromAgent={handleCreateTaskFromAgent}
+              onAddMemoryFromAgent={handleAddMemoryFromAgent}
               connectionState={connectionState}
               onUpdateConnectionState={setConnectionState}
               emergencyStopped={emergencyStopped}
@@ -1180,6 +1198,7 @@ export default function App() {
         messages={messages}
         onAddMessage={(msg) => setMessages((prev) => [...prev, msg])}
         onCreateTaskFromAgent={handleCreateTaskFromAgent}
+        onAddMemoryFromAgent={handleAddMemoryFromAgent}
         emergencyStopped={emergencyStopped}
         onResumeEmergency={() => {
           setEmergencyStopped(false);

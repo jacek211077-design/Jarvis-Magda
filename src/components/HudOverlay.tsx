@@ -92,6 +92,11 @@ interface HudOverlayProps {
   messages: ChatMessage[];
   onAddMessage: (msg: ChatMessage) => void;
   onCreateTaskFromAgent: (title: string) => void;
+  onAddMemoryFromAgent?: (entry: {
+    title: string;
+    content: string;
+    category: MemoryRecord['category'];
+  }) => void;
   emergencyStopped: boolean;
   onResumeEmergency: () => void;
   quietMode: boolean;
@@ -127,6 +132,7 @@ export function HudOverlay({
   messages,
   onAddMessage,
   onCreateTaskFromAgent,
+  onAddMemoryFromAgent,
   emergencyStopped,
   onResumeEmergency,
   quietMode,
@@ -587,6 +593,12 @@ export function HudOverlay({
               taskCreated.flag = true;
               onCreateTaskFromAgent(title);
             },
+            onWriteMemory: onAddMemoryFromAgent
+              ? (entry) => {
+                  taskCreated.flag = true;
+                  onAddMemoryFromAgent(entry);
+                }
+              : undefined,
           });
 
       if (fastReply && (!agentConnected || taskCreated.flag)) {
@@ -657,6 +669,7 @@ export function HudOverlay({
           mcpServers,
           mcpRuntimeStates,
           mcpSessionTokens,
+          onWriteMemory: onAddMemoryFromAgent,
         });
 
         setReplyText(res.content);
@@ -712,6 +725,7 @@ export function HudOverlay({
       messages,
       onAddMessage,
       onCreateTaskFromAgent,
+      onAddMemoryFromAgent,
       onResumeEmergency,
       open,
       quietMode,

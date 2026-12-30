@@ -75,6 +75,11 @@ interface LocalAgentViewProps {
   onAddMessage: (msg: ChatMessage) => void;
   onClearMessages: () => void;
   onCreateTaskFromAgent: (title: string) => void;
+  onAddMemoryFromAgent?: (entry: {
+    title: string;
+    content: string;
+    category: MemoryRecord['category'];
+  }) => void;
   connectionState: {
     connected: boolean;
     models: string[];
@@ -121,6 +126,7 @@ export function LocalAgentView({
   onAddMessage,
   onClearMessages,
   onCreateTaskFromAgent,
+  onAddMemoryFromAgent,
   connectionState,
   onUpdateConnectionState,
   emergencyStopped,
@@ -404,6 +410,7 @@ export function LocalAgentView({
     onAddMessage(userMsg);
 
     // Always try deterministic fast path first for simple local commands
+    let savedMemoryFast = false;
     const fastReply = runDeterministicFastPath({
       text: trimmed,
       hardware,
@@ -411,6 +418,12 @@ export function LocalAgentView({
       memoriesCount: memories.length,
       tasksCount,
       onCreateTask: onCreateTaskFromAgent,
+      onWriteMemory: onAddMemoryFromAgent
+        ? (entry) => {
+            savedMemoryFast = true;
+            onAddMemoryFromAgent(entry);
+          }
+        : undefined,
     });
 
     if (listening) {
@@ -418,7 +431,7 @@ export function LocalAgentView({
     }
     setVoiceError(null);
 
-    if (fastReply && !connectionState.connected) {
+    if (fastReply && (!connectionState.connected || savedMemoryFast)) {
       onAddMessage({
         id: `a-${Date.now()}`,
         role: 'assistant',
@@ -468,6 +481,7 @@ export function LocalAgentView({
         mcpServers,
         mcpRuntimeStates,
         mcpSessionTokens,
+        onWriteMemory: onAddMemoryFromAgent,
       });
 
       onUpdateConnectionState({

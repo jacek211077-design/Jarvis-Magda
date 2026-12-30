@@ -93,8 +93,15 @@ export function buildPolishSystemPrompt(params: {
     `- RAM: ${hardware.ramGb} GB`,
     `- Dysk: ${hardware.storageKind.toUpperCase()} (wolne ok. ${hardware.freeDiskGb} GB)`,
     `- Ekran: ${hardware.displayResolution} @ ${hardware.refreshRateHz} Hz`,
-    'POTWIERDZONA PAMIĘĆ UŻYTKOWNIKA:',
+    'POTWIERDZONA PAMIĘĆ UŻYTKOWNIKA (widoczna w aplikacji w sekcji: Uprawnienia i plan → Pamięć):',
     memoryBlock,
+    'NARZĘDZIE memory_write (dostępne w tej sesji):',
+    '- Gdy użytkownik prosi Cię o zapamiętanie informacji, faktu, decyzji lub preferencji, możesz zapisać ją bezpośrednio do lokalnej pamięci (Uprawnienia i plan → Pamięć), dołączając na końcu odpowiedzi blok:',
+    '```MEMORY_WRITE',
+    '{"title":"krótki tytuł","content":"treść do zapamiętania","category":"preference|hardware|project|decision|security"}',
+    '```',
+    '- Zapisuj wyłącznie informacje, o których zapamiętanie poprosił użytkownik. Nigdy nie zapisuj haseł, kluczy API (np. sk_...) ani tokenów sesji.',
+    '- W odpowiedzi tekstowej po polsku potwierdź krótko, co zapisałaś w sekcji „Uprawnienia i plan”.',
     agentRulesPrompt && agentRulesPrompt.trim()
       ? `AKTYWNE ZASADY AGENTA (AGENTS.md):\n${agentRulesPrompt.trim()}`
       : '',
@@ -285,6 +292,90 @@ export async function sendLocalAgentMessage(params: {
   };
 }
 
+export interface MemoryWritePayload {
+  title: string;
+  content: string;
+  category: MemoryRecord['category'];
+}
+
+const ALLOWED_MEMORY_CATEGORIES = new Set<MemoryRecord['category']>([
+  'preference',
+  'hardware',
+  'project',
+  'decision',
+  'security',
+]);
+
+const MEMORY_WRITE_BLOCK_RE = /```MEMORY_WRITE\s*([\s\S]*?)\s*```/gi;
+
+function looksLikeSecret(text: string): boolean {
+  return (
+    /\bsk_[A-Za-z0-9_-]{12,}/i.test(text) ||
+    /\bsk-[A-Za-z0-9_-]{16,}/i.test(text) ||
+    /\bAIza[0-9A-Za-z_-]{20,}/.test(text) ||
+    /\bghp_[0-9A-Za-z]{20,}/.test(text) ||
+    /\b(api[_-]?key|token|hasło|password)\s*[:=]\s*\S{6,}/i.test(text)
+  );
+}
+
+function applyMemoryWritesFromReply(
+  rawContent: string,
+  onWriteMemory?: (entry: MemoryWritePayload) => void
+): { cleanedContent: string; savedCount: number; blockedSecret: boolean } {
+  if (!rawContent.includes('MEMORY_WRITE')) {
+    return { cleanedContent: rawContent, savedCount: 0, blockedSecret: false };
+  }
+
+  let savedCount = 0;
+  let blockedSecret = false;
+  const savedTitles: string[] = [];
+
+  for (const match of rawContent.matchAll(MEMORY_WRITE_BLOCK_RE)) {
+    const jsonRaw = (match[1] || '').trim();
+    if (!jsonRaw) continue;
+    try {
+      const parsed = JSON.parse(jsonRaw) as Record<string, unknown>;
+      const title = typeof parsed.title === 'string' ? parsed.title.trim().slice(0, 80) : '';
+      const content = typeof parsed.content === 'string' ? parsed.content.trim().slice(0, 500) : '';
+      const rawCat = typeof parsed.category === 'string' ? parsed.category.trim().toLowerCase() : 'project';
+      const category: MemoryRecord['category'] = ALLOWED_MEMORY_CATEGORIES.has(
+        rawCat as MemoryRecord['category']
+      )
+        ? (rawCat as MemoryRecord['category'])
+        : 'project';
+
+      if (!title || !content) continue;
+      if (looksLikeSecret(title) || looksLikeSecret(content)) {
+        blockedSecret = true;
+        continue;
+      }
+      if (onWriteMemory) {
+        onWriteMemory({ title, content, category });
+        savedCount += 1;
+        savedTitles.push(title);
+      }
+    } catch {
+      // Ignore malformed block without crashing the reply
+    }
+  }
+
+  let cleanedContent = rawContent.replace(MEMORY_WRITE_BLOCK_RE, '').trim();
+  if (blockedSecret) {
+    cleanedContent = [
+      cleanedContent,
+      'Ze względów bezpieczeństwa nie zapisałam wartości wyglądającej jak klucz API, token lub hasło.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  } else if (savedCount > 0 && !cleanedContent) {
+    cleanedContent = `Zapisałam w pamięci („Uprawnienia i plan → Pamięć”): ${savedTitles.map((t) => `„${t}”`).join(', ')}.`;
+  } else if (savedCount > 0 && !cleanedContent.toLowerCase().includes('uprawnienia i plan')) {
+    cleanedContent = `${cleanedContent}\n\nZapisano w pamięci („Uprawnienia i plan → Pamięć”): ${savedTitles.map((t) => `„${t}”`).join(', ')}.`;
+  }
+
+  return { cleanedContent, savedCount, blockedSecret };
+}
+
 export async function sendLocalAgentMessageWithMcp(params: {
   config: LocalAgentConfig;
   systemPrompt: string;
@@ -294,6 +385,7 @@ export async function sendLocalAgentMessageWithMcp(params: {
   mcpServers?: McpServerConfig[];
   mcpRuntimeStates?: Record<string, McpServerRuntimeState>;
   mcpSessionTokens?: Record<string, string>;
+  onWriteMemory?: (entry: MemoryWritePayload) => void;
 }): Promise<{ content: string; modelUsed: string; durationMs: number }> {
   const {
     config,
@@ -304,6 +396,7 @@ export async function sendLocalAgentMessageWithMcp(params: {
     mcpServers = [],
     mcpRuntimeStates = {},
     mcpSessionTokens = {},
+    onWriteMemory,
   } = params;
 
   const allowedServers = new Map(
@@ -326,8 +419,9 @@ export async function sendLocalAgentMessageWithMcp(params: {
 
     const callReq = allowedServers.size > 0 ? parseMcpToolCallBlock(reply.content) : null;
     if (!callReq) {
+      const processed = applyMemoryWritesFromReply(reply.content, onWriteMemory);
       return {
-        content: reply.content,
+        content: processed.cleanedContent,
         modelUsed: reply.modelUsed,
         durationMs: totalDuration,
       };
@@ -376,6 +470,13 @@ export async function sendLocalAgentMessageWithMcp(params: {
     history: workingHistory,
     userText: nextUserPrompt,
     signal,
+  }).then((reply) => {
+    const processed = applyMemoryWritesFromReply(reply.content, onWriteMemory);
+    return {
+      content: processed.cleanedContent,
+      modelUsed: reply.modelUsed,
+      durationMs: totalDuration + reply.durationMs,
+    };
   });
 }
 
@@ -386,6 +487,7 @@ export function runDeterministicFastPath(params: {
   memoriesCount: number;
   tasksCount: number;
   onCreateTask?: (title: string) => void;
+  onWriteMemory?: (entry: MemoryWritePayload) => void;
 }): string | null {
   const normalized = params.text.trim().toLowerCase();
 
@@ -412,6 +514,31 @@ export function runDeterministicFastPath(params: {
       `Dopasowanie: ${best.fitLabel}, zalecany kontekst: ${best.recommendedContext} tokenów, szacowana prędkość: ${best.estimatedTokPerSec}.`,
       `Aktywny adres Strata: http://127.0.0.1:47831/v1 (Twój zainstalowany model: Qwen 4 / Qwen/Qwen4-35B-A3B).`,
     ].join('\n');
+  }
+
+  if (
+    normalized.startsWith('zapamiętaj ') ||
+    normalized.startsWith('zapamiętaj: ') ||
+    normalized.startsWith('zapisz do pamięci ') ||
+    normalized.startsWith('zapisz do pamięci: ') ||
+    normalized.startsWith('dodaj do pamięci ') ||
+    normalized.startsWith('dodaj do pamięci: ')
+  ) {
+    const rawNote = params.text
+      .replace(/^(zapamiętaj|zapisz\s+do\s+pamięci|dodaj\s+do\s+pamięci)\s*:?\s+/i, '')
+      .trim();
+    if (rawNote) {
+      if (looksLikeSecret(rawNote)) {
+        return 'Ze względów bezpieczeństwa nie zapisałam w pamięci wartości wyglądającej jak klucz API, token lub hasło.';
+      }
+      const title = rawNote.length > 48 ? `${rawNote.slice(0, 45).trim()}…` : rawNote;
+      params.onWriteMemory?.({
+        title,
+        content: rawNote.slice(0, 500),
+        category: 'preference',
+      });
+      return `Zapisałam w lokalnej pamięci (sekcja „Uprawnienia i plan → Pamięć”): „${rawNote}”.`;
+    }
   }
 
   if (normalized.startsWith('dodaj zadanie ') || normalized.startsWith('utwórz zadanie ')) {
